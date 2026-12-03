@@ -37,7 +37,10 @@ projectsRouter.post('/', async (req, res) => {
 });
 
 projectsRouter.get('/', async (_req, res) => {
-  const projects = await prisma.project.findMany({ orderBy: { createdAt: 'desc' } });
+  const projects = await prisma.project.findMany({
+    orderBy: { createdAt: 'desc' },
+    include: { _count: { select: { sessions: true } } },
+  });
   res.json(projects);
 });
 

@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
+import compression from 'compression';
 import pinoHttp from 'pino-http';
 import { randomUUID } from 'crypto';
 import { prisma } from './db';
@@ -34,6 +35,9 @@ app.use(
 // The per-project origin allowlist is enforced inside the handlers (projectAuth).
 app.use(cors({ origin: true, maxAge: 600 }));
 
+// gzip responses: rrweb replay JSON is very repetitive and shrinks roughly 5-10x
+app.use(compression());
+
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', time: new Date().toISOString() });
 });
@@ -42,7 +46,7 @@ app.get('/health', (_req, res) => {
 const bodyTypes = ['application/json', 'text/plain'];
 
 // Ingestion: rate limit first (before parsing), then a bigger body limit just for batches.
-const BATCH_BODY_LIMIT = '2mb';
+const BATCH_BODY_LIMIT = process.env.BATCH_BODY_LIMIT ?? '10mb';
 app.use(
   '/events',
   createLimiter(Number(process.env.BATCH_RATE_LIMIT ?? 300)),

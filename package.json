@@ -20,7 +20,11 @@
     "@eslint/js": "^9.15.0",
     "eslint": "^9.15.0",
     "prettier": "^3.3.3",
+    "prisma": "^8.0.0-rc.36",
     "typescript": "^5.6.3",
     "typescript-eslint": "^8.15.0"
+  },
+  "dependencies": {
+    "@prisma/client": "^7.10.1"
   }
 }

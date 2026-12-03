@@ -28,7 +28,13 @@ eventsRouter.post('/batch', async (req, res) => {
   const project = await authorizeProject(batch.projectKey, req.get('origin'));
   await ensureSession(project.id, batch.sessionId);
 
+  const timestamps = batch.events.map((e) => e.timestamp);
+  const firstTs = new Date(Math.min(...timestamps));
+  const lastTs = new Date(Math.max(...timestamps));
+  const pages = batch.events.filter((e) => e.type === 'navigation').length;
+
   try {
+    // All-or-nothing: if the batch row already exists, nothing below is applied twice
     await prisma.$transaction([
       prisma.eventBatch.create({
         data: { id: batch.batchId, sessionId: batch.sessionId, eventCount: batch.events.length },
@@ -41,6 +47,25 @@ eventsRouter.post('/batch', async (req, res) => {
           data: e.data as Prisma.InputJsonObject,
           timestamp: new Date(e.timestamp),
         })),
+      }),
+      // Keep the session summary current (batches may arrive out of order, so only widen the range)
+      prisma.session.updateMany({
+        where: {
+          id: batch.sessionId,
+          OR: [{ firstEventAt: null }, { firstEventAt: { gt: firstTs } }],
+        },
+        data: { firstEventAt: firstTs },
+      }),
+      prisma.session.updateMany({
+        where: {
+          id: batch.sessionId,
+          OR: [{ lastEventAt: null }, { lastEventAt: { lt: lastTs } }],
+        },
+        data: { lastEventAt: lastTs },
+      }),
+      prisma.session.update({
+        where: { id: batch.sessionId },
+        data: { eventCount: { increment: batch.events.length }, pageCount: { increment: pages } },
       }),
     ]);
   } catch (err) {
