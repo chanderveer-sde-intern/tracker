@@ -1,0 +1,26 @@
+{
+  "name": "session-replay",
+  "private": true,
+  "workspaces": [
+    "sdk",
+    "api",
+    "dashboard",
+    "test-site"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev -w @tracker/api",
+    "dev:dashboard": "npm run dev -w @tracker/dashboard",
+    "dev:sdk": "npm run dev -w @tracker/sdk",
+    "dev:site": "npm run dev -w @tracker/test-site",
+    "build:sdk": "npm run build -w @tracker/sdk",
+    "lint": "eslint .",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.15.0",
+    "eslint": "^9.15.0",
+    "prettier": "^3.3.3",
+    "typescript": "^5.6.3",
+    "typescript-eslint": "^8.15.0"
+  }
+}

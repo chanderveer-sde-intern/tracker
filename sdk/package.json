@@ -1,0 +1,20 @@
+{
+  "name": "@tracker/sdk",
+  "version": "0.1.0",
+  "main": "dist/index.js",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup src/index.ts --format esm,cjs --dts --clean",
+    "dev": "tsup src/index.ts --format esm,cjs --dts --watch"
+  },
+  "dependencies": {
+    "rrweb": "2.0.0-alpha.18"
+  },
+  "devDependencies": {
+    "tsup": "^8.3.5"
+  }
+}
