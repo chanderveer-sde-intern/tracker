@@ -89,3 +89,22 @@ table.clickable tbody tr:hover td { background: #f7f8fb; }
 .kind.click { background: #d1fadf; color: #027a48; }
 .kind.scroll { background: #fef0c7; color: #b54708; }
 .desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* --- Day 4: login, screenshots, danger button --- */
+.login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+.login-card { width: 340px; display: flex; flex-direction: column; gap: 12px; }
+.login-card label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; }
+
+.row.between { justify-content: space-between; align-items: center; }
+button.danger { background: #fff; color: var(--bad); border-color: var(--bad); }
+
+.shot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.shot { margin: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: #fff; }
+.shot img { width: 100%; display: block; cursor: zoom-in; border-bottom: 1px solid var(--border); }
+.shot figcaption { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; font-size: 12px; }
+.shot-placeholder { padding: 40px 10px; text-align: center; color: var(--muted); font-size: 12px; }
+.lightbox {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.8); z-index: 50;
+  display: flex; align-items: center; justify-content: center; padding: 24px; cursor: zoom-out;
+}
+.lightbox img { max-width: 100%; max-height: 100%; border-radius: 6px; }

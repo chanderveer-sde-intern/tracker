@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react';
 import { errorMessage, getProjects } from './api';
 import type { Project } from './api';
+import { useAuth } from './AuthContext';
 
 interface ProjectState {
   projects: Project[];
@@ -24,6 +25,7 @@ function readStored(): string {
 }
 
 export function ProjectProvider({ children }: { children: ReactNode }) {
+  const { token } = useAuth();
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedId, setSelectedId] = useState<string>(readStored);
   const [loading, setLoading] = useState(true);
@@ -43,9 +45,15 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Projects are admin data: only load them once logged in, and forget them on logout
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    if (token) {
+      void refresh();
+    } else {
+      setProjects([]);
+      setLoading(false);
+    }
+  }, [token, refresh]);
 
   const select = useCallback((id: string) => {
     setSelectedId(id);

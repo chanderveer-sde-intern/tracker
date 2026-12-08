@@ -43,6 +43,17 @@ export interface EventPage {
   nextCursor: string | null;
 }
 
+export interface ScreenshotItem {
+  id: string;
+  url: string;
+  label: string | null;
+  mimeType: string;
+  sizeBytes: number;
+  width: number;
+  height: number;
+  capturedAt: string;
+}
+
 export interface ReplayResponse {
   events: unknown[];
   meta: {
@@ -55,12 +66,65 @@ export interface ReplayResponse {
   };
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API}${path}`, {
-    ...init,
-    // Only set when there is a body, so plain GETs stay simple requests (no CORS preflight)
-    headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,
-  });
+// --- login token (kept for the life of the browser tab) ---------------------------------
+const TOKEN_KEY = 'tracker.token';
+const EMAIL_KEY = 'tracker.email';
+
+export const tokenStore = {
+  get: (): string | null => {
+    try {
+      return sessionStorage.getItem(TOKEN_KEY);
+    } catch {
+      return null;
+    }
+  },
+  email: (): string | null => {
+    try {
+      return sessionStorage.getItem(EMAIL_KEY);
+    } catch {
+      return null;
+    }
+  },
+  set: (token: string, email: string) => {
+    try {
+      sessionStorage.setItem(TOKEN_KEY, token);
+      sessionStorage.setItem(EMAIL_KEY, email);
+    } catch {
+      /* storage blocked: the login just won't survive a reload */
+    }
+  },
+  clear: () => {
+    try {
+      sessionStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(EMAIL_KEY);
+    } catch {
+      /* nothing to clear */
+    }
+  },
+};
+
+// AuthContext registers a function here that logs the user out when the API says 401
+let onUnauthorized: (() => void) | null = null;
+export function setUnauthorizedHandler(fn: (() => void) | null) {
+  onUnauthorized = fn;
+}
+
+function authHeaders(): Record<string, string> {
+  const token = tokenStore.get();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  opts: { handle401?: boolean } = {},
+): Promise<T> {
+  const headers: Record<string, string> = { ...authHeaders() };
+  if (init.body) headers['Content-Type'] = 'application/json';
+
+  const res = await fetch(`${API}${path}`, { ...init, headers });
+  if (res.status === 401 && opts.handle401 !== false) onUnauthorized?.();
+
   if (!res.ok) {
     let message = res.statusText;
     try {
@@ -82,6 +146,13 @@ function qs(params: Record<string, string | number | undefined>): string {
   const s = sp.toString();
   return s ? `?${s}` : '';
 }
+
+export const login = (email: string, password: string) =>
+  request<{ token: string; email: string }>(
+    '/auth/login',
+    { method: 'POST', body: JSON.stringify({ email, password }) },
+    { handle401: false }, // a wrong password is not "session expired"
+  );
 
 export const getProjects = () => request<Project[]>('/projects');
 
@@ -105,6 +176,19 @@ export const getEvents = (id: string, p: { types?: string; limit?: number; curso
   request<EventPage>(`/sessions/${id}/events${qs(p)}`);
 
 export const getReplay = (id: string) => request<ReplayResponse>(`/sessions/${id}/replay`);
+
+export const getScreenshots = (id: string) => request<ScreenshotItem[]>(`/sessions/${id}/screenshots`);
+
+export const deleteSession = (id: string) =>
+  request<{ sessions: number; files: number }>(`/sessions/${id}`, { method: 'DELETE' });
+
+// <img src> cannot send the Authorization header, so images are fetched as blobs
+export async function fetchScreenshotBlob(id: string): Promise<Blob> {
+  const res = await fetch(`${API}/screenshots/${id}/image`, { headers: authHeaders() });
+  if (res.status === 401) onUnauthorized?.();
+  if (!res.ok) throw new Error(`${res.status}: could not load image`);
+  return res.blob();
+}
 
 export function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);

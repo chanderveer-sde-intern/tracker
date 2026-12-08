@@ -1,0 +1,32 @@
+import { mkdir, readFile, rm, writeFile } from 'fs/promises';
+import path from 'path';
+import { config } from '../config';
+
+// Where screenshot files live. To use S3 later, implement this same interface with
+// @aws-sdk/client-s3 and export it as `storage`; no route needs to change.
+export interface StorageDriver {
+  put(key: string, data: Buffer): Promise<void>;
+  get(key: string): Promise<Buffer>;
+  delete(key: string): Promise<void>;
+}
+
+// Refuse any key that would escape the storage folder (for example "../../etc/passwd")
+function resolveSafe(key: string): string {
+  const full = path.resolve(config.storageDir, key);
+  if (!full.startsWith(config.storageDir + path.sep)) throw new Error('Invalid storage key');
+  return full;
+}
+
+export const storage: StorageDriver = {
+  async put(key, data) {
+    const full = resolveSafe(key);
+    await mkdir(path.dirname(full), { recursive: true });
+    await writeFile(full, data);
+  },
+  async get(key) {
+    return readFile(resolveSafe(key));
+  },
+  async delete(key) {
+    await rm(resolveSafe(key), { force: true });
+  },
+};

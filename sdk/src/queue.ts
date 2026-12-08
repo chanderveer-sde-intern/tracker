@@ -14,7 +14,7 @@ export interface QueueOptions {
 }
 
 // Browsers cap sendBeacon / keepalive bodies at about 64 KB
-const BEACON_LIMIT = 60_000;
+const BEACON_LIMIT = 60_000; 
 const MAX_BACKOFF_MS = 60_000;
 
 export class EventQueue {

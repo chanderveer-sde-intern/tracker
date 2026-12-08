@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { errorMessage, getEvents, getReplay, getSession } from '../api';
-import type { ReplayResponse, SessionSummary, TimelineEvent } from '../api';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { deleteSession, errorMessage, getEvents, getReplay, getScreenshots, getSession } from '../api';
+import type { ReplayResponse, ScreenshotItem, SessionSummary, TimelineEvent } from '../api';
 import { ReplayPlayer } from '../components/ReplayPlayer';
+import { ScreenshotGallery } from '../components/ScreenshotGallery';
 import { Timeline } from '../components/Timeline';
 import { formatDateTime, formatDuration, shortUrl } from '../format';
 
@@ -11,15 +12,18 @@ const TIMELINE_PAGE = 500;
 
 export function SessionDetailPage() {
   const { id = '' } = useParams();
+  const navigate = useNavigate();
   const seekRef = useRef<((offsetMs: number) => void) | null>(null);
 
   const [session, setSession] = useState<SessionSummary | null>(null);
   const [replay, setReplay] = useState<ReplayResponse | null>(null);
   const [timeline, setTimeline] = useState<TimelineEvent[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [shots, setShots] = useState<ScreenshotItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [replayError, setReplayError] = useState<string | null>(null);
   const [replayLoading, setReplayLoading] = useState(true);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -27,6 +31,7 @@ export function SessionDetailPage() {
     setReplay(null);
     setTimeline([]);
     setNextCursor(null);
+    setShots([]);
     setError(null);
     setReplayError(null);
     setReplayLoading(true);
@@ -48,6 +53,10 @@ export function SessionDetailPage() {
       })
       .catch((e) => !cancelled && setError(errorMessage(e)));
 
+    getScreenshots(id)
+      .then((s) => !cancelled && setShots(s))
+      .catch((e) => !cancelled && setError(errorMessage(e)));
+
     return () => {
       cancelled = true;
     };
@@ -64,6 +73,21 @@ export function SessionDetailPage() {
     }
   };
 
+  const remove = async () => {
+    const ok = window.confirm(
+      'Delete this session with all its events and screenshots? This cannot be undone.',
+    );
+    if (!ok) return;
+    setDeleting(true);
+    try {
+      await deleteSession(id);
+      navigate('/sessions');
+    } catch (e) {
+      setError(errorMessage(e));
+      setDeleting(false);
+    }
+  };
+
   // 00:00 on the timeline = first replay event, so "jump to" lines up with the player
   const baseTs = useMemo(() => {
     if (replay?.meta.firstTimestamp) return replay.meta.firstTimestamp;
@@ -77,7 +101,12 @@ export function SessionDetailPage() {
       <p>
         <Link to="/sessions">← Back to sessions</Link>
       </p>
-      <h1>Session</h1>
+      <div className="row between">
+        <h1>Session</h1>
+        <button className="danger" onClick={remove} disabled={deleting}>
+          {deleting ? 'Deleting...' : 'Delete session'}
+        </button>
+      </div>
       {error && <p className="error">{error}</p>}
 
       {session && (
@@ -121,6 +150,8 @@ export function SessionDetailPage() {
           </>
         )}
       </section>
+
+      <ScreenshotGallery shots={shots} baseTs={baseTs} onSeek={(ms) => seekRef.current?.(ms)} />
 
       <Timeline
         events={timeline}

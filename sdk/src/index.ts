@@ -1,9 +1,15 @@
 import { record } from 'rrweb';
 import { EventQueue } from './queue';
+import { cleanUrl, resolvePrivacy } from './privacy';
+import type { PrivacyOptions } from './privacy';
+import { captureAndUpload } from './screenshot';
+import type { ScreenshotOptions } from './screenshot';
 import type { TrackerEvent, TrackerEventType } from './types';
 import { generateId } from './util';
 
 export type { TrackerEvent, TrackerEventType } from './types';
+export type { PrivacyOptions } from './privacy';
+export type { ScreenshotOptions } from './screenshot';
 
 export interface TrackerOptions {
   projectKey: string;
@@ -13,6 +19,7 @@ export interface TrackerOptions {
   batchSize?: number; // events per batch (default 50)
   batchMaxBytes?: number; // bytes per batch (default 200000)
   flushIntervalMs?: number; // max wait before sending (default 5000)
+  privacy?: PrivacyOptions; // masking and redaction (safe defaults)
 }
 
 export interface TrackerHandle {
@@ -20,6 +27,8 @@ export interface TrackerHandle {
   stop: () => void;
   flush: () => Promise<void>;
   getBufferedEvents: () => TrackerEvent[]; // events not yet batched (debugging)
+  /** Capture an element or region and upload it to this session. Resolves true on success. */
+  captureScreenshot: (options?: ScreenshotOptions) => Promise<boolean>;
 }
 
 const STORAGE_KEY = '__tracker_session_id';
@@ -65,8 +74,18 @@ export function initTracker(options: TrackerOptions): TrackerHandle {
   const sessionId = getSessionId();
 
   if (!enabled || typeof window === 'undefined') {
-    return { sessionId, stop: () => {}, flush: async () => {}, getBufferedEvents: () => [] };
+    return {
+      sessionId,
+      stop: () => {},
+      flush: async () => {},
+      getBufferedEvents: () => [],
+      captureScreenshot: async () => false,
+    };
   }
+
+  const privacy = resolvePrivacy(options.privacy);
+  // Every URL we record goes through this
+  const clean = (url: string) => cleanUrl(url, privacy.stripUrlQuery);
 
   // 1. Register the session. Batches wait for this (success or failure) before sending.
   const ready: Promise<void> = fetch(`${endpoint}/sessions`, {
@@ -75,7 +94,7 @@ export function initTracker(options: TrackerOptions): TrackerHandle {
     body: JSON.stringify({
       projectKey,
       sessionId,
-      url: location.href,
+      url: clean(location.href),
       userAgent: navigator.userAgent,
     }),
     keepalive: true,
@@ -103,9 +122,20 @@ export function initTracker(options: TrackerOptions): TrackerHandle {
     if (debug) console.debug('[tracker]', type, data);
   };
 
-  // 3. rrweb DOM recording
+  // 3. rrweb DOM recording, with privacy rules applied at the source
   const stopRecording = record({
-    emit: (event) => push('rrweb', event, event.timestamp),
+    emit: (event) => {
+      // rrweb's Meta event (type 4) carries the page URL as well
+      if (event.type === 4) {
+        const meta = event.data as unknown as { href?: string };
+        if (meta.href) meta.href = clean(meta.href);
+      }
+      push('rrweb', event, event.timestamp);
+    },
+    maskAllInputs: privacy.maskAllInputs,
+    maskInputOptions: privacy.maskInputOptions,
+    blockSelector: privacy.blockSelector,
+    maskTextSelector: privacy.maskTextSelector,
   });
   if (stopRecording) cleanups.push(stopRecording);
 
@@ -117,7 +147,7 @@ export function initTracker(options: TrackerOptions): TrackerHandle {
       pageX: e.pageX,
       pageY: e.pageY,
       target: describeElement(e.target as Element | null),
-      url: location.href,
+      url: clean(location.href),
     });
   };
   document.addEventListener('click', onClick, true);
@@ -135,7 +165,7 @@ export function initTracker(options: TrackerOptions): TrackerHandle {
         x: window.scrollX,
         y: window.scrollY,
         depthPct: max > 0 ? Math.round((window.scrollY / max) * 100) : 0,
-        url: location.href,
+        url: clean(location.href),
       });
     }, 250);
   };
@@ -146,7 +176,12 @@ export function initTracker(options: TrackerOptions): TrackerHandle {
   let lastUrl = location.href;
   const onNav = (trigger: string) => {
     if (location.href === lastUrl) return;
-    push('navigation', { from: lastUrl, to: location.href, trigger, title: document.title });
+    push('navigation', {
+      from: clean(lastUrl),
+      to: clean(location.href),
+      trigger,
+      title: document.title,
+    });
     lastUrl = location.href;
   };
 
@@ -197,12 +232,17 @@ export function initTracker(options: TrackerOptions): TrackerHandle {
   });
 
   // Initial page view
-  push('navigation', { from: null, to: location.href, trigger: 'load', title: document.title });
+  push('navigation', { from: null, to: clean(location.href), trigger: 'load', title: document.title });
 
   return {
     sessionId,
     flush: () => queue.flush(),
     getBufferedEvents: () => queue.getPending(),
+    // Wait until the session is registered, then capture and upload
+    captureScreenshot: (opts) =>
+      ready.then(() =>
+        captureAndUpload({ endpoint, projectKey, sessionId, privacy, clean, debug }, opts),
+      ),
     stop: () => {
       cleanups.forEach((fn) => fn());
       queue.stop();

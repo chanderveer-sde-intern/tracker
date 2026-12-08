@@ -1,0 +1,525 @@
+openapi: 3.0.3
+info:
+  title: Tracker API
+  version: 0.1.0
+  description: |
+    Backend of the session replay tracker.
+
+    **Two kinds of routes**
+    - **SDK routes** (tag: SDK) are public. They are protected by a project key and the project's allowed origins.
+    - **Admin routes** need a login. Call `POST /auth/login`, press **Authorize** and paste the token.
+
+    Interactive documentation: `/docs`. Machine readable: `/openapi.yaml`.
+servers:
+  - url: http://localhost:4000
+    description: Local development
+tags:
+  - name: Health
+  - name: Auth
+  - name: Projects
+  - name: Sessions
+  - name: SDK
+    description: Called by the SDK from visitors' browsers. No login.
+  - name: Screenshots
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Is the API running?
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  time: { type: string, format: date-time }
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in as an admin (returns a JWT)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200':
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  email: { type: string }
+                  expiresIn: { type: string, example: 8h }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooMany' }
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Who am I? (checks the token)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: The logged in admin
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  email: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /projects:
+    get:
+      tags: [Projects]
+      summary: List projects (with session counts)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Projects, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Project' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Projects]
+      summary: Create a project and its public key
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 100 }
+                allowedOrigins:
+                  type: array
+                  items: { type: string, format: uri }
+                  example: ['https://app.example.com']
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Project' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /projects/{id}:
+    patch:
+      tags: [Projects]
+      summary: Rename a project or change its allowed origins
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                allowedOrigins:
+                  type: array
+                  items: { type: string, format: uri }
+      responses:
+        '200':
+          description: Updated project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Project' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /sessions:
+    get:
+      tags: [Sessions]
+      summary: List sessions (filters and pagination)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: projectId, in: query, schema: { type: string, format: uuid } }
+        - { name: from, in: query, description: Start of the date range (ISO date-time), schema: { type: string, format: date-time } }
+        - { name: to, in: query, description: End of the date range (ISO date-time), schema: { type: string, format: date-time } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 25 } }
+        - { name: cursor, in: query, description: nextCursor from the previous page, schema: { type: string } }
+      responses:
+        '200':
+          description: A page of sessions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/SessionSummary' }
+                  nextCursor: { type: string, nullable: true }
+                  total: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [SDK]
+      summary: Register a session (called by the SDK on page load)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [projectKey, sessionId]
+              properties:
+                projectKey: { type: string, example: pk_0123456789abcdef01234567 }
+                sessionId: { type: string, minLength: 8, maxLength: 100 }
+                url: { type: string }
+                userAgent: { type: string }
+      responses:
+        '201': { description: Registered (idempotent) }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /sessions/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/SessionId' }
+    get:
+      tags: [Sessions]
+      summary: One session
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: The session
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionSummary' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Sessions]
+      summary: Delete a session with its events and screenshot files
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sessions: { type: integer }
+                  files: { type: integer }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /sessions/{id}/events:
+    parameters:
+      - { $ref: '#/components/parameters/SessionId' }
+    get:
+      tags: [Sessions]
+      summary: Timeline events in time order
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: types, in: query, description: 'Comma separated: rrweb, click, scroll, navigation', schema: { type: string, example: 'navigation,click' } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 2000, default: 500 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: A page of events
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/StoredEvent' }
+                  nextCursor: { type: string, nullable: true }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /sessions/{id}/replay:
+    parameters:
+      - { $ref: '#/components/parameters/SessionId' }
+    get:
+      tags: [Sessions]
+      summary: rrweb events for the replay player (playback order, gzip)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Raw rrweb events plus information about them
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  events:
+                    type: array
+                    items: { type: object }
+                  meta:
+                    type: object
+                    properties:
+                      eventCount: { type: integer }
+                      hasFullSnapshot: { type: boolean }
+                      droppedBeforeSnapshot: { type: integer }
+                      truncated: { type: boolean }
+                      firstTimestamp: { type: integer, nullable: true }
+                      lastTimestamp: { type: integer, nullable: true }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /sessions/{id}/screenshots:
+    parameters:
+      - { $ref: '#/components/parameters/SessionId' }
+    get:
+      tags: [Screenshots]
+      summary: Screenshot records of a session (images come from /screenshots/{id}/image)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Screenshot records, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Screenshot' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /sessions/{id}/end:
+    parameters:
+      - { $ref: '#/components/parameters/SessionId' }
+    post:
+      tags: [SDK]
+      summary: Mark the session as ended (POST alias, because sendBeacon can only POST)
+      requestBody: { $ref: '#/components/requestBodies/EndSession' }
+      responses:
+        '200': { description: Ended }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [SDK]
+      summary: Mark the session as ended
+      requestBody: { $ref: '#/components/requestBodies/EndSession' }
+      responses:
+        '200': { description: Ended }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /events/batch:
+    post:
+      tags: [SDK]
+      summary: Store a batch of events (idempotent by batchId)
+      description: |
+        Send the same `batchId` again and nothing is stored twice (the answer is 200 `duplicate`).
+        Body limit 10 MB, at most 1000 events per batch. Also accepts `Content-Type: text/plain` (sendBeacon).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventBatch' }
+      responses:
+        '201':
+          description: Stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: accepted }
+                  batchId: { type: string }
+                  received: { type: integer }
+        '200':
+          description: This batch was already stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: duplicate }
+                  batchId: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { description: Payload too large }
+        '429': { $ref: '#/components/responses/TooMany' }
+
+  /screenshots:
+    post:
+      tags: [SDK]
+      summary: Upload a screenshot (base64 JPEG or PNG, at most 1.5 MB)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [projectKey, sessionId, url, width, height, mimeType, data]
+              properties:
+                projectKey: { type: string }
+                sessionId: { type: string }
+                url: { type: string }
+                label: { type: string, maxLength: 100 }
+                capturedAt: { type: integer, description: Epoch milliseconds }
+                width: { type: integer }
+                height: { type: integer }
+                mimeType: { type: string, enum: [image/jpeg, image/png] }
+                data: { type: string, description: Base64 image bytes }
+      responses:
+        '201':
+          description: Stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { description: Screenshot too large }
+        '429': { $ref: '#/components/responses/TooMany' }
+
+  /screenshots/{id}/image:
+    get:
+      tags: [Screenshots]
+      summary: The image file
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The image
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    SessionId:
+      name: id
+      in: path
+      required: true
+      description: Session id created by the SDK
+      schema: { type: string }
+  requestBodies:
+    EndSession:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [projectKey]
+            properties:
+              projectKey: { type: string }
+  responses:
+    BadRequest:
+      description: Invalid input
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Missing or invalid login token / project key
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Origin not allowed, or the session belongs to another project
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TooMany:
+      description: Rate limit reached
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+        details: {}
+    Project:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        projectKey: { type: string, description: Public key the SDK sends }
+        allowedOrigins: { type: array, items: { type: string } }
+        createdAt: { type: string, format: date-time }
+        _count:
+          type: object
+          properties:
+            sessions: { type: integer }
+    SessionSummary:
+      type: object
+      properties:
+        id: { type: string }
+        projectId: { type: string, format: uuid }
+        projectName: { type: string }
+        startedAt: { type: string, format: date-time }
+        durationMs: { type: integer }
+        status: { type: string, enum: [active, ended] }
+        pageCount: { type: integer }
+        eventCount: { type: integer }
+        entryUrl: { type: string, nullable: true }
+        userAgent: { type: string, nullable: true }
+        browser: { type: string, example: Chrome }
+        os: { type: string, example: Windows }
+        device: { type: string, enum: [desktop, mobile, tablet, unknown] }
+    EventBatch:
+      type: object
+      required: [batchId, projectKey, sessionId, events]
+      properties:
+        batchId: { type: string, format: uuid, description: Created by the SDK. Reusing it makes the request idempotent. }
+        projectKey: { type: string }
+        sessionId: { type: string }
+        events:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items:
+            type: object
+            required: [type, timestamp, data]
+            properties:
+              type: { type: string, enum: [rrweb, click, scroll, navigation] }
+              timestamp: { type: number, description: Epoch milliseconds (visitor's clock) }
+              data: { type: object }
+    StoredEvent:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [rrweb, click, scroll, navigation] }
+        data: { type: object }
+        timestamp: { type: string, format: date-time }
+    Screenshot:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        url: { type: string }
+        label: { type: string, nullable: true }
+        mimeType: { type: string }
+        sizeBytes: { type: integer }
+        width: { type: integer }
+        height: { type: integer }
+        capturedAt: { type: string, format: date-time }

@@ -1,6 +1,9 @@
 {
   "name": "session-replay",
   "private": true,
+  "engines": {
+    "node": ">=20"
+  },
   "workspaces": [
     "sdk",
     "api",
@@ -14,17 +17,20 @@
     "dev:site": "npm run dev -w @tracker/test-site",
     "build:sdk": "npm run build -w @tracker/sdk",
     "lint": "eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "test": "npm run test:sdk && npm run test:api",
+    "test:sdk": "tsx --test tests/sdk.test.ts",
+    "test:api": "node --test tests/api.test.mjs",
+    "typecheck": "npm run typecheck -w @tracker/api && npm run typecheck -w @tracker/sdk && npm run typecheck -w @tracker/dashboard",
+    "build:api": "npm run build -w @tracker/api",
+    "build:dashboard": "npm run build -w @tracker/dashboard",
+    "start:api": "npm run start -w @tracker/api"
   },
   "devDependencies": {
     "@eslint/js": "^9.15.0",
     "eslint": "^9.15.0",
     "prettier": "^3.3.3",
-    "prisma": "^8.0.0-rc.36",
     "typescript": "^5.6.3",
     "typescript-eslint": "^8.15.0"
-  },
-  "dependencies": {
-    "@prisma/client": "^7.10.1"
   }
 }

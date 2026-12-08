@@ -11,7 +11,8 @@ model Project {
   id             String    @id @default(uuid())
   name           String
   projectKey     String    @unique @map("project_key")
-  // Exact origins (scheme + host + port). Empty list = any origin allowed (dev mode).
+  // Exact origins (scheme + host + port). Empty list = any origin in development;
+  // in production an empty list is rejected (see REQUIRE_ORIGIN_ALLOWLIST).
   allowedOrigins String[]  @default([]) @map("allowed_origins")
   createdAt      DateTime  @default(now()) @map("created_at")
   sessions       Session[]
@@ -59,8 +60,7 @@ model EventBatch {
 
 model Event {
   id        String     @id @default(uuid())
-  // Insertion order. Breaks ties between events with the same millisecond timestamp
-  // (for example rrweb's Meta and FullSnapshot events), which random UUIDs cannot do.
+  // Insertion order. Breaks ties between events with the same millisecond timestamp.
   seq       Int        @default(autoincrement())
   sessionId String     @map("session_id")
   session   Session    @relation(fields: [sessionId], references: [id], onDelete: Cascade)
@@ -77,15 +77,22 @@ model Event {
   @@map("events")
 }
 
+// Metadata for an image file. The file itself lives in storage (local disk, or S3 later).
 model Screenshot {
   id         String   @id @default(uuid())
   sessionId  String   @map("session_id")
   session    Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  url        String
-  capturedAt DateTime @map("captured_at")
+  url        String // page the screenshot was taken on (query string removed by the SDK)
+  label      String? // optional name given by the website, e.g. "Checkout"
+  mimeType   String   @map("mime_type")
+  sizeBytes  Int      @map("size_bytes")
+  width      Int
+  height     Int
+  storageKey String   @map("storage_key") // path inside the storage folder
+  capturedAt DateTime @map("captured_at") // client clock, same as events
   createdAt  DateTime @default(now()) @map("created_at")
 
-  @@index([sessionId])
+  @@index([sessionId, capturedAt])
   @@map("screenshots")
 }
 

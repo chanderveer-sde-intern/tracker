@@ -3,8 +3,13 @@ import { randomBytes } from 'crypto';
 import { z } from 'zod';
 import { prisma } from '../db';
 import { HttpError } from '../errors';
+import { pathParam } from '../utils/params';
+import { requireAdmin } from '../middleware/auth';
 
 export const projectsRouter = Router();
+
+// Every project route is an admin route
+projectsRouter.use(requireAdmin);
 
 // Accepts full URLs, stores normalized origins (e.g. "https://app.example.com:8443")
 const origins = z
@@ -46,7 +51,7 @@ projectsRouter.get('/', async (_req, res) => {
 
 projectsRouter.patch('/:id', async (req, res) => {
   const body = updateSchema.parse(req.body);
-  const existing = await prisma.project.findUnique({ where: { id: req.params.id } });
+  const existing = await prisma.project.findUnique({ where: { id: pathParam(req.params.id) } });
   if (!existing) throw new HttpError(404, 'Project not found');
   const project = await prisma.project.update({ where: { id: existing.id }, data: body });
   res.json(project);

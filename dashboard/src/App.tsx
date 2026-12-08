@@ -1,11 +1,17 @@
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
+import { useAuth } from './AuthContext';
 import { useProjects } from './ProjectContext';
+import { LoginPage } from './pages/LoginPage';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { SessionsPage } from './pages/SessionsPage';
 import { SessionDetailPage } from './pages/SessionDetailPage';
 
 export function App() {
+  const { token, email, logout } = useAuth();
   const { projects, selectedId, select } = useProjects();
+
+  // Nothing in the dashboard is reachable without logging in
+  if (!token) return <LoginPage />;
 
   return (
     <>
@@ -26,6 +32,10 @@ export function App() {
             ))}
           </select>
         </label>
+        <span className="muted">{email}</span>
+        <button className="link" onClick={logout}>
+          Log out
+        </button>
       </header>
 
       <main className="page">
