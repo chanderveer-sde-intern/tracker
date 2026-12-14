@@ -1,0 +1,16 @@
+{
+  "name": "demo-app",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 3000",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@chanderveerthakur/tracker-sdk": "^0.1.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.11"
+  }
+}

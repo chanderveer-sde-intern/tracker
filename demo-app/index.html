@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Demo App (Port 3000)</title>
+    <style>
+      body { font-family: system-ui, sans-serif; max-width: 600px; margin: 2rem auto; padding: 0 1rem; }
+      .row { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+      input, button { padding: 8px 12px; font-size: 14px; }
+    </style>
+  </head>
+  <body>
+    <h1 id="heading">Home</h1>
+    <div class="row">
+      <button id="nav-home">Home</button>
+      <button id="nav-pricing">Pricing</button>
+      <button id="nav-about">About</button>
+    </div>
+
+    <div class="row">
+      <input id="note" type="text" placeholder="Type something (masked in replay)" />
+      <button id="count-btn">Clicked 0 times</button>
+    </div>
+
+    <p id="status"></p>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
+
