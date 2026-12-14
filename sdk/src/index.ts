@@ -1,18 +1,12 @@
 import { record } from 'rrweb';
 import { EventQueue } from './queue';
-<<<<<<< Updated upstream
-=======
 import { cleanUrl, resolvePrivacy } from './privacy';
 import type { PrivacyOptions } from './privacy';
->>>>>>> Stashed changes
 import type { TrackerEvent, TrackerEventType } from './types';
 import { generateId } from './util';
 
 export type { TrackerEvent, TrackerEventType } from './types';
-<<<<<<< Updated upstream
-=======
 export type { PrivacyOptions } from './privacy';
->>>>>>> Stashed changes
 
 export interface TrackerOptions {
   projectKey: string;
@@ -22,6 +16,7 @@ export interface TrackerOptions {
   batchSize?: number; // events per batch (default 50)
   batchMaxBytes?: number; // bytes per batch (default 200000)
   flushIntervalMs?: number; // max wait before sending (default 5000)
+  privacy?: PrivacyOptions; // masking and redaction (safe defaults)
 }
 
 export interface TrackerHandle {
@@ -29,10 +24,7 @@ export interface TrackerHandle {
   stop: () => void;
   flush: () => Promise<void>;
   getBufferedEvents: () => TrackerEvent[]; // events not yet batched (debugging)
-<<<<<<< Updated upstream
-=======
   identify: (userId: string, traits?: Record<string, unknown>) => void;
->>>>>>> Stashed changes
 }
 
 const STORAGE_KEY = '__tracker_session_id';
@@ -78,9 +70,6 @@ export function initTracker(options: TrackerOptions): TrackerHandle {
   const sessionId = getSessionId();
 
   if (!enabled || typeof window === 'undefined') {
-<<<<<<< Updated upstream
-    return { sessionId, stop: () => {}, flush: async () => {}, getBufferedEvents: () => [] };
-=======
     return {
       sessionId,
       stop: () => {},
@@ -88,8 +77,10 @@ export function initTracker(options: TrackerOptions): TrackerHandle {
       getBufferedEvents: () => [],
       identify: () => {},
     };
->>>>>>> Stashed changes
   }
+
+  const privacy = resolvePrivacy(options.privacy);
+  const clean = (url: string) => cleanUrl(url, privacy.stripUrlQuery);
 
   // 1. Register the session. Batches wait for this (success or failure) before sending.
   const ready: Promise<void> = fetch(`${endpoint}/sessions`, {
@@ -98,7 +89,7 @@ export function initTracker(options: TrackerOptions): TrackerHandle {
     body: JSON.stringify({
       projectKey,
       sessionId,
-      url: location.href,
+      url: clean(location.href),
       userAgent: navigator.userAgent,
     }),
     keepalive: true,
@@ -277,8 +268,6 @@ export function initTracker(options: TrackerOptions): TrackerHandle {
     sessionId,
     flush: () => queue.flush(),
     getBufferedEvents: () => queue.getPending(),
-<<<<<<< Updated upstream
-=======
     identify: (userId: string, traits?: Record<string, unknown>) => {
       if (!userId.trim()) return;
       void ready
@@ -294,7 +283,6 @@ export function initTracker(options: TrackerOptions): TrackerHandle {
           if (debug) console.warn('[tracker] identify failed', err);
         });
     },
->>>>>>> Stashed changes
     stop: () => {
       cleanups.forEach((fn) => fn());
       queue.stop();

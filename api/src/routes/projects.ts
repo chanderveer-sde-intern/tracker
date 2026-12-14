@@ -3,8 +3,12 @@ import { randomBytes } from 'crypto';
 import { z } from 'zod';
 import { prisma } from '../db';
 import { HttpError } from '../errors';
+import { pathParam } from '../utils/params';
+import { requireAdmin } from '../middleware/auth';
 
 export const projectsRouter = Router();
+
+projectsRouter.use(requireAdmin);
 
 // Accepts full URLs, stores normalized origins (e.g. "https://app.example.com:8443")
 const origins = z

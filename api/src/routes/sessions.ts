@@ -1,19 +1,22 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
+import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../db';
 import { HttpError } from '../errors';
-<<<<<<< Updated upstream
-=======
 import { pathParam } from '../utils/params';
 import { requireActiveAuth } from '../middleware/auth';
 import type { AuthPrincipal } from '../middleware/auth';
 import { deleteSessions } from '../services/deletion';
->>>>>>> Stashed changes
 import { authorizeProject } from '../services/projectAuth';
+import { normalizeRrwebEvents } from '../services/replay';
+import type { RrwebEvent } from '../services/replay';
 import { ensureSession } from '../services/sessionService';
+import { toSessionSummary } from '../services/sessionView';
 
 export const sessionsRouter = Router();
+
+const projectInclude = { project: { select: { name: true } } } as const;
 
 const createSchema = z.object({
   projectKey: z.string().min(1).max(100),
@@ -30,25 +33,6 @@ sessionsRouter.post('/', async (req, res) => {
   res.status(201).json(session);
 });
 
-<<<<<<< Updated upstream
-const listQuery = z.object({
-  projectId: z.string().uuid().optional(),
-  limit: z.coerce.number().int().min(1).max(200).default(50),
-  cursor: z.string().optional(),
-});
-
-// GET /sessions?projectId=&limit=&cursor=
-sessionsRouter.get('/', async (req, res) => {
-  const { projectId, limit, cursor } = listQuery.parse(req.query);
-
-  const rows = await prisma.session.findMany({
-    where: projectId ? { projectId } : undefined,
-    orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
-    take: limit + 1,
-    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-    include: { _count: { select: { events: true } } },
-  });
-=======
 const endSchema = z.object({ projectKey: z.string().min(1).max(100) });
 
 async function endSession(req: Request, res: Response) {
@@ -161,15 +145,17 @@ sessionsRouter.get('/', requireActiveAuth, async (req, res) => {
     }),
     prisma.session.count({ where }),
   ]);
->>>>>>> Stashed changes
 
   const hasMore = rows.length > limit;
-  const data = hasMore ? rows.slice(0, limit) : rows;
-  res.json({ data, nextCursor: hasMore ? data[data.length - 1].id : null });
+  const page = hasMore ? rows.slice(0, limit) : rows;
+  const now = Date.now();
+  res.json({
+    data: page.map((s) => toSessionSummary(s, now)),
+    nextCursor: hasMore ? page[page.length - 1].id : null,
+    total,
+  });
 });
 
-<<<<<<< Updated upstream
-=======
 const REPLAY_CHUNK = 2000;
 const MAX_REPLAY_EVENTS = 100_000;
 
@@ -225,21 +211,12 @@ sessionsRouter.get('/:id/replay', requireActiveAuth, async (req, res) => {
 });
 
 const KNOWN_TYPES = ['rrweb', 'click', 'scroll', 'navigation', 'error'];
->>>>>>> Stashed changes
 const eventsQuery = z.object({
   limit: z.coerce.number().int().min(1).max(2000).default(500),
   cursor: z.string().optional(),
+  types: z.string().optional(),
 });
 
-<<<<<<< Updated upstream
-// GET /sessions/:id/events?limit=&cursor=  (time ordered, ready for replay)
-sessionsRouter.get('/:id/events', async (req, res) => {
-  const { limit, cursor } = eventsQuery.parse(req.query);
-
-  const session = await prisma.session.findUnique({
-    where: { id: req.params.id },
-    select: { id: true },
-=======
 // GET /sessions/:id/events?types=&limit=&cursor=
 sessionsRouter.get('/:id/events', requireActiveAuth, async (req, res) => {
   const auth = res.locals.auth as AuthPrincipal;
@@ -249,7 +226,6 @@ sessionsRouter.get('/:id/events', requireActiveAuth, async (req, res) => {
   const session = await prisma.session.findUnique({
     where: { id: pathParam(req.params.id) },
     select: { id: true, projectId: true, deletedByUserAt: true },
->>>>>>> Stashed changes
   });
   if (!session) throw new HttpError(404, 'Session not found');
   if (auth.role === 'user') {
@@ -258,8 +234,8 @@ sessionsRouter.get('/:id/events', requireActiveAuth, async (req, res) => {
   }
 
   const rows = await prisma.event.findMany({
-    where: { sessionId: session.id },
-    orderBy: [{ timestamp: 'asc' }, { id: 'asc' }],
+    where: { sessionId: session.id, ...(typeList.length ? { type: { in: typeList } } : {}) },
+    orderBy: [{ timestamp: 'asc' }, { seq: 'asc' }],
     take: limit + 1,
     ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     select: { id: true, type: true, data: true, timestamp: true },
@@ -270,30 +246,6 @@ sessionsRouter.get('/:id/events', requireActiveAuth, async (req, res) => {
   res.json({ data, nextCursor: hasMore ? data[data.length - 1].id : null });
 });
 
-<<<<<<< Updated upstream
-const endSchema = z.object({ projectKey: z.string().min(1).max(100) });
-
-async function endSession(req: Request, res: Response) {
-  const { projectKey } = endSchema.parse(req.body);
-  const project = await authorizeProject(projectKey, req.get('origin'));
-
-  const session = await prisma.session.findUnique({ where: { id: req.params.id } });
-  if (!session) throw new HttpError(404, 'Session not found');
-  if (session.projectId !== project.id) {
-    throw new HttpError(403, 'Session does not belong to this project');
-  }
-
-  const updated = await prisma.session.update({
-    where: { id: session.id },
-    data: { endedAt: new Date() },
-  });
-  res.json({ id: updated.id, endedAt: updated.endedAt });
-}
-
-sessionsRouter.patch('/:id/end', endSession);
-// navigator.sendBeacon can only POST, so the SDK uses this alias when the page unloads
-sessionsRouter.post('/:id/end', endSession);
-=======
 // GET /sessions/:id
 sessionsRouter.get('/:id', requireActiveAuth, async (req, res) => {
   const auth = res.locals.auth as AuthPrincipal;
@@ -335,4 +287,3 @@ sessionsRouter.delete('/:id', requireActiveAuth, async (req, res) => {
   req.log.info({ sessionId: session.id, ...result }, 'session permanently deleted by admin');
   res.json(result);
 });
->>>>>>> Stashed changes
