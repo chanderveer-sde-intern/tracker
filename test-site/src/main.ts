@@ -1,4 +1,4 @@
-import { initTracker } from '@tracker/sdk';
+import { initTracker } from '@chanderveerthakur/tracker-sdk';
 
 // Paste the projectKey returned by POST /projects here (or set VITE_PROJECT_KEY).
 const projectKey = import.meta.env.VITE_PROJECT_KEY ?? 'pk_replace_me';
@@ -21,3 +21,8 @@ const go = (path: string, label: string) => () => {
 document.getElementById('go-home')!.onclick = go('/', 'Home');
 document.getElementById('go-pricing')!.onclick = go('/pricing', 'Pricing');
 document.getElementById('go-about')!.onclick = go('/about', 'About');
+<<<<<<< Updated upstream
+=======
+// The recorded URL must NOT contain ?token=secret123
+document.getElementById('go-query')!.onclick = go('/account?token=secret123', 'Account');
+>>>>>>> Stashed changes

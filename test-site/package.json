@@ -7,7 +7,7 @@
     "dev": "vite --port 5174"
   },
   "dependencies": {
-    "@tracker/sdk": "*"
+    "@chanderveerthakur/tracker-sdk": "*"
   },
   "devDependencies": {
     "vite": "^5.4.11"

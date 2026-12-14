@@ -26,7 +26,23 @@
       <button id="go-about">About</button>
     </nav>
     <h1 id="title">Home</h1>
+<<<<<<< Updated upstream
     <input placeholder="Type something here" />
+=======
+
+    <div class="box" id="account-box">
+      <strong>Account form</strong>
+      <label>Email <input type="text" placeholder="you@example.com" /></label>
+      <label>Password <input type="password" placeholder="password" /></label>
+      <label>Card number (autocomplete cc-number: blocked) <input autocomplete="cc-number" placeholder="4111 1111 1111 1111" /></label>
+      <p data-tracker-mask>SSN 123-45-6789 (data-tracker-mask: shown as stars)</p>
+    </div>
+
+    <div class="box" data-tracker-block>
+      TOP SECRET: this whole box has data-tracker-block, so it is hidden in the replay and in screenshots.
+    </div>
+
+>>>>>>> Stashed changes
     <button id="cta">Buy now</button>
     <div class="filler">Scroll me</div>
     <script type="module" src="/src/main.ts"></script>

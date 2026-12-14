@@ -1,9 +1,18 @@
 import { record } from 'rrweb';
 import { EventQueue } from './queue';
+<<<<<<< Updated upstream
+=======
+import { cleanUrl, resolvePrivacy } from './privacy';
+import type { PrivacyOptions } from './privacy';
+>>>>>>> Stashed changes
 import type { TrackerEvent, TrackerEventType } from './types';
 import { generateId } from './util';
 
 export type { TrackerEvent, TrackerEventType } from './types';
+<<<<<<< Updated upstream
+=======
+export type { PrivacyOptions } from './privacy';
+>>>>>>> Stashed changes
 
 export interface TrackerOptions {
   projectKey: string;
@@ -20,6 +29,10 @@ export interface TrackerHandle {
   stop: () => void;
   flush: () => Promise<void>;
   getBufferedEvents: () => TrackerEvent[]; // events not yet batched (debugging)
+<<<<<<< Updated upstream
+=======
+  identify: (userId: string, traits?: Record<string, unknown>) => void;
+>>>>>>> Stashed changes
 }
 
 const STORAGE_KEY = '__tracker_session_id';
@@ -65,7 +78,17 @@ export function initTracker(options: TrackerOptions): TrackerHandle {
   const sessionId = getSessionId();
 
   if (!enabled || typeof window === 'undefined') {
+<<<<<<< Updated upstream
     return { sessionId, stop: () => {}, flush: async () => {}, getBufferedEvents: () => [] };
+=======
+    return {
+      sessionId,
+      stop: () => {},
+      flush: async () => {},
+      getBufferedEvents: () => [],
+      identify: () => {},
+    };
+>>>>>>> Stashed changes
   }
 
   // 1. Register the session. Batches wait for this (success or failure) before sending.
@@ -173,7 +196,58 @@ export function initTracker(options: TrackerOptions): TrackerHandle {
     window.removeEventListener('hashchange', onHash);
   });
 
-  // 7. Page leaving: send what is left, then mark the session as ended
+  // 7. Errors (JS exceptions, unhandled rejections, failed fetch calls)
+  const onError = (e: ErrorEvent) => {
+    push('error', {
+      kind: 'js',
+      message: e.message || 'Script error',
+      source: e.filename ? clean(e.filename) : undefined,
+      line: e.lineno || undefined,
+      url: clean(location.href),
+    });
+  };
+  const onRejection = (e: PromiseRejectionEvent) => {
+    const msg = e.reason instanceof Error ? e.reason.message : String(e.reason ?? 'Unhandled rejection');
+    push('error', { kind: 'promise', message: msg, url: clean(location.href) });
+  };
+  window.addEventListener('error', onError);
+  window.addEventListener('unhandledrejection', onRejection);
+  cleanups.push(() => {
+    window.removeEventListener('error', onError);
+    window.removeEventListener('unhandledrejection', onRejection);
+  });
+
+  if (typeof window.fetch === 'function') {
+    const origFetch = window.fetch.bind(window);
+    window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const reqUrl =
+        typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      // Never intercept the tracker's own requests
+      if (reqUrl.startsWith(endpoint)) return origFetch(input, init);
+
+      const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+      try {
+        const res = await origFetch(input, init);
+        if (res.status >= 400) {
+          push('error', { kind: 'fetch', method, targetUrl: clean(reqUrl), status: res.status });
+        }
+        return res;
+      } catch (err) {
+        push('error', {
+          kind: 'fetch',
+          method,
+          targetUrl: clean(reqUrl),
+          message: err instanceof Error ? err.message : 'Network error',
+        });
+        throw err;
+      }
+    };
+    cleanups.push(() => {
+      window.fetch = origFetch;
+    });
+  }
+
+  // 8. Page leaving: send what is left, then mark the session as ended
   const sendSessionEnd = () => {
     if (typeof navigator.sendBeacon !== 'function') return;
     navigator.sendBeacon(
@@ -203,6 +277,24 @@ export function initTracker(options: TrackerOptions): TrackerHandle {
     sessionId,
     flush: () => queue.flush(),
     getBufferedEvents: () => queue.getPending(),
+<<<<<<< Updated upstream
+=======
+    identify: (userId: string, traits?: Record<string, unknown>) => {
+      if (!userId.trim()) return;
+      void ready
+        .then(() =>
+          fetch(`${endpoint}/sessions/${sessionId}/identify`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ projectKey, userId: userId.trim(), traits }),
+            keepalive: true,
+          }),
+        )
+        .catch((err) => {
+          if (debug) console.warn('[tracker] identify failed', err);
+        });
+    },
+>>>>>>> Stashed changes
     stop: () => {
       cleanups.forEach((fn) => fn());
       queue.stop();

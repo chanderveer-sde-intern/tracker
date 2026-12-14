@@ -1,4 +1,4 @@
-export type TrackerEventType = 'rrweb' | 'click' | 'scroll' | 'navigation';
+export type TrackerEventType = 'rrweb' | 'click' | 'scroll' | 'navigation' | 'error';
 
 export interface TrackerEvent {
   type: TrackerEventType;

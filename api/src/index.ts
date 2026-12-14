@@ -11,6 +11,7 @@ import { createLimiter } from './middleware/rateLimit';
 import { eventsRouter } from './routes/events';
 import { projectsRouter } from './routes/projects';
 import { sessionsRouter } from './routes/sessions';
+import { usersRouter } from './routes/users';
 
 const app = express();
 app.disable('x-powered-by');
@@ -55,6 +56,11 @@ app.use(createLimiter(Number(process.env.RATE_LIMIT ?? 600)));
 app.use(express.json({ limit: '100kb', type: bodyTypes }));
 app.use('/projects', projectsRouter);
 app.use('/sessions', sessionsRouter);
+<<<<<<< Updated upstream
+=======
+app.use('/users', usersRouter);
+app.use(docsRouter); // /docs (Swagger UI) and /openapi.yaml
+>>>>>>> Stashed changes
 
 app.use((_req, _res, next) => next(new HttpError(404, 'Not found')));
 app.use(errorHandler);

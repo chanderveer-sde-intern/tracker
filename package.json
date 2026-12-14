@@ -10,11 +10,22 @@
   "scripts": {
     "dev:api": "npm run dev -w @tracker/api",
     "dev:dashboard": "npm run dev -w @tracker/dashboard",
-    "dev:sdk": "npm run dev -w @tracker/sdk",
+    "dev:sdk": "npm run dev -w @chanderveerthakur/tracker-sdk",
     "dev:site": "npm run dev -w @tracker/test-site",
-    "build:sdk": "npm run build -w @tracker/sdk",
+    "build:sdk": "npm run build -w @chanderveerthakur/tracker-sdk",
     "lint": "eslint .",
+<<<<<<< Updated upstream
     "format": "prettier --write ."
+=======
+    "format": "prettier --write .",
+    "test": "npm run test:sdk && npm run test:api",
+    "test:sdk": "tsx --test tests/sdk.test.ts",
+    "test:api": "node --test tests/api.test.mjs",
+    "typecheck": "npm run typecheck -w @tracker/api && npm run typecheck -w @chanderveerthakur/tracker-sdk && npm run typecheck -w @tracker/dashboard",
+    "build:api": "npm run build -w @tracker/api",
+    "build:dashboard": "npm run build -w @tracker/dashboard",
+    "start:api": "npm run start -w @tracker/api"
+>>>>>>> Stashed changes
   },
   "devDependencies": {
     "@eslint/js": "^9.15.0",

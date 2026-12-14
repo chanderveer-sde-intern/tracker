@@ -48,3 +48,12 @@ projectsRouter.patch('/:id', async (req, res) => {
   const project = await prisma.project.update({ where: { id: existing.id }, data: body });
   res.json(project);
 });
+
+projectsRouter.delete('/:id', async (req, res) => {
+  const id = pathParam(req.params.id);
+  const existing = await prisma.project.findUnique({ where: { id }, select: { id: true } });
+  if (!existing) throw new HttpError(404, 'Project not found');
+  await prisma.project.delete({ where: { id } });
+  req.log.info({ projectId: id }, 'project deleted');
+  res.json({ deleted: true, id });
+});

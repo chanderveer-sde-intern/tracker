@@ -8,7 +8,7 @@ import { ensureSession } from '../services/sessionService';
 export const eventsRouter = Router();
 
 const eventSchema = z.object({
-  type: z.enum(['rrweb', 'click', 'scroll', 'navigation']),
+  type: z.enum(['rrweb', 'click', 'scroll', 'navigation', 'error']),
   timestamp: z.number().positive(), // epoch milliseconds
   data: z.record(z.unknown()),
 });
