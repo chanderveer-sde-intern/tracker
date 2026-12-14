@@ -1,13 +1,16 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
+import compression from 'compression';
 import pinoHttp from 'pino-http';
 import { randomUUID } from 'crypto';
 import { prisma } from './db';
 import { logger } from './logger';
 import { HttpError } from './errors';
+import { corsDelegate } from './middleware/cors';
 import { errorHandler } from './middleware/errorHandler';
 import { createLimiter } from './middleware/rateLimit';
+import { authRouter } from './routes/auth';
 import { docsRouter } from './routes/docs';
 import { eventsRouter } from './routes/events';
 import { projectsRouter } from './routes/projects';
@@ -16,6 +19,9 @@ import { usersRouter } from './routes/users';
 
 const app = express();
 app.disable('x-powered-by');
+if (process.env.TRUST_PROXY) {
+  app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
+}
 
 // Structured request logs (method, url, status, duration, request id). Bodies are never logged.
 app.use(
@@ -32,9 +38,18 @@ app.use(
   }),
 );
 
-// CORS must stay open because the preflight doesn't say which project is calling.
-// The per-project origin allowlist is enforced inside the handlers (projectAuth).
-app.use(cors({ origin: true, maxAge: 600 }));
+// Basic hardening headers on every response
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  next();
+});
+
+// Two CORS policies: open for SDK ingestion routes, dashboard-only for the admin API
+app.use(cors(corsDelegate));
+
+// gzip responses: rrweb replay JSON is very repetitive and shrinks roughly 5-10x
+app.use(compression());
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', time: new Date().toISOString() });
@@ -44,17 +59,17 @@ app.get('/health', (_req, res) => {
 const bodyTypes = ['application/json', 'text/plain'];
 
 // Ingestion: rate limit first (before parsing), then a bigger body limit just for batches.
-const BATCH_BODY_LIMIT = '2mb';
 app.use(
   '/events',
   createLimiter(Number(process.env.BATCH_RATE_LIMIT ?? 300)),
-  express.json({ limit: BATCH_BODY_LIMIT, type: bodyTypes }),
+  express.json({ limit: process.env.BATCH_BODY_LIMIT ?? '10mb', type: bodyTypes }),
   eventsRouter,
 );
 
 // Everything else: small bodies only
 app.use(createLimiter(Number(process.env.RATE_LIMIT ?? 600)));
 app.use(express.json({ limit: '100kb', type: bodyTypes }));
+app.use('/auth', authRouter);
 app.use('/projects', projectsRouter);
 app.use('/sessions', sessionsRouter);
 app.use('/users', usersRouter);
